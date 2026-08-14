@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adaptive TDEE & Calorie Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-card: #334155;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #475569;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      padding: 20px;
+      max-width: 1200px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 1.8rem;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    header p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background-color: var(--bg-secondary);
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.3);
+    }
+
+    .card h2 {
+      font-size: 1.2rem;
+      margin-bottom: 16px;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-box {
+      background-color: var(--bg-card);
+      padding: 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .stat-value {
+      font-size: 1.6rem;
+      font-weight: bold;
+      color: var(--accent);
+      margin-top: 4px;
+    }
+
+    .stat-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      font-size: 0.95rem;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    button {
+      background-color: var(--accent);
+      color: #0f172a;
+      font-weight: bold;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      margin-top: 6px;
+    }
+
+    button:hover {
+      background-color: var(--accent-hover);
+    }
+
+    button.btn-danger {
+      background-color: var(--danger);
+      color: #fff;
+    }
+
+    button.btn-danger:hover {
+      background-color: #dc2626;
+    }
+
+    .chart-container {
+      position: relative;
+      width: 100%;
+      height: 320px;
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      padding: 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background-color: var(--bg-card);
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    tr:hover {
+      background-color: rgba(255,255,255,0.02);
+    }
+
+    .delete-btn {
+      background: none;
+      border: none;
+      color: var(--danger);
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 0 6px;
+    }
+
+    .unit-toggle {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .unit-toggle span {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 768px) {
+      body { padding: 12px; }
+      .grid { grid-template-columns: 1fr; }
+      .stat-value { font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>⚡ Adaptive TDEE & Calorie Engine</h1>
+    <p>MacroFactor-Style Algorithm • Trend Weight Smoothing • Dynamic Calorie Target</p>
+  </header>
+
+  <div class="grid">
+    <!-- Log Form Card -->
+    <div class="card">
+      <h2>📝 Daily Data Entry</h2>
+      <form id="logForm">
+        <div class="form-group">
+          <label for="entryDate">Date</label>
+          <input type="date" id="entryDate" required>
+        </div>
+        <div class="form-group">
+          <label for="entryWeight">Scale Weight (<span class="unit-label">kg</span>)</label>
+          <input type="number" step="0.1" id="entryWeight" placeholder="e.g. 75.5" required>
+        </div>
+        <div class="form-group">
+          <label for="entryCalories">Calories Consumed (kcal)</label>
+          <input type="number" id="entryCalories" placeholder="e.g. 2400 (leave blank if unlogged)">
+        </div>
+        <button type="submit">Save Daily Log</button>
+      </form>
+    </div>
+
+    <!-- Target & Goal Settings Card -->
+    <div class="card">
+      <h2>🎯 Goals & Settings</h2>
+      <form id="settingsForm">
+        <div class="unit-toggle">
+          <span>Units:</span>
+          <select id="settingUnits">
+            <option value="kg">Metric (kg / kcal)</option>
+            <option value="lbs">Imperial (lbs / kcal)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="settingGoal">Primary Goal</label>
+          <select id="settingGoal">
+            <option value="-1.0">Aggressive Weight Loss (-1.0 % / wk)</option>
+            <option value="-0.5">Moderate Weight Loss (-0.5 % / wk)</option>
+            <option value="0.0">Maintain Weight</option>
+            <option value="0.25">Lean Mass Gain (+0.25 % / wk)</option>
+            <option value="0.5">Moderate Mass Gain (+0.5 % / wk)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="smoothingAlpha">Trend Smoothing Alpha (0.1 = smooth, 0.3 = fast)</label>
+          <input type="number" step="0.05" min="0.05" max="0.5" id="smoothingAlpha" value="0.15">
+        </div>
+        <button type="submit">Update Preferences</button>
+      </form>
+    </div>
+
+    <!-- Live Adaptive Engine Metrics -->
+    <div class="card">
+      <h2>🔥 Adaptive Engine Output</h2>
+      <div class="stat-box">
+        <div class="stat-label">Estimated Expenditure (TDEE)</div>
+        <div class="stat-value" id="dispTDEE">--- kcal</div>
+        <div class="stat-sub" id="subTDEE">Based on 14-day rolling energy balance</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Recommended Daily Calorie Target</div>
+        <div class="stat-value" style="color: var(--success);" id="dispTarget">--- kcal</div>
+        <div class="stat-sub" id="dispGoalText">Adjusted for selected goal</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Current Trend Weight</div>
+        <div class="stat-value" style="color: #cbd5e1;" id="dispTrendWeight">---</div>
+        <div class="stat-sub" id="dispRawVsTrend">Raw: ---</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart Section -->
+  <div class="card" style="margin-bottom: 24px;">
+    <h2>📈 Scale Weight vs. Smoothed Trend Weight</h2>
+    <div class="chart-container">
+      <canvas id="weightChart"></canvas>
+    </div>
+  </div>
+
+  <!-- History Table -->
+  <div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+      <h2>📜 Log History</h2>
+      <button class="btn-danger" style="padding: 6px 12px; font-size: 0.8rem;" onclick="clearAllData()">Reset All Data</button>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Scale Weight</th>
+            <th>Trend Weight</th>
+            <th>Calories</th>
+            <th>Daily Energy Delta</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="historyTable">
+          <!-- Rows injected via JS -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // --- APP STATE & STORAGE ---
+    const STORAGE_KEY = 'adaptive_tdee_data_v1';
+    let appData = {
+      logs: {}, // 'YYYY-MM-DD': { weight: 75.0, calories: 2400 }
+      settings: {
+        units: 'kg',
+        goal: '0.0',
+        alpha: 0.15
+      }
+    };
+
+    let chartInstance = null;
+
+    // Load from LocalStorage
+    function loadData() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          appData = JSON.parse(saved);
+        } catch(e) { console.error('Error loading data', e); }
+      }
+      // Set form defaults
+      document.getElementById('settingUnits').value = appData.settings.units || 'kg';
+      document.getElementById('settingGoal').value = appData.settings.goal || '0.0';
+      document.getElementById('smoothingAlpha').value = appData.settings.alpha || 0.15;
+      document.getElementById('entryDate').value = new Date().toISOString().split('T')[0];
+      
+      updateUnitLabels();
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+    }
+
+    function updateUnitLabels() {
+      const unit = appData.settings.units || 'kg';
+      document.querySelectorAll('.unit-label').forEach(el => el.textContent = unit);
+    }
+
+    // --- ALGORITHM CORE (EWMA + TDEE) ---
+    function processAlgorithm() {
+      const dates = Object.keys(appData.logs).sort();
+      if (dates.length === 0) return { computedLogs: [], currentTDEE: null, currentTarget: null, latestTrend: null };
+
+      const alpha = parseFloat(appData.settings.alpha) || 0.15;
+      const unitMultiplier = appData.settings.units === 'kg' ? 7700 : 3500;
+
+      let previousTrend = null;
+      const computedLogs = [];
+
+      // 1. Calculate Trend Weight (EWMA + linear gap handling)
+      dates.forEach((date, idx) => {
+        const rawWeight = parseFloat(appData.logs[date].weight);
+        const calories = appData.logs[date].calories ? parseFloat(appData.logs[date].calories) : null;
+
+        let trendWeight;
+        if (previousTrend === null) {
+          trendWeight = rawWeight; // Initial baseline
+        } else {
+          trendWeight = (rawWeight * alpha) + (previousTrend * (1 - alpha));
+        }
+        previousTrend = trendWeight;
+
+        computedLogs.push({
+          date,
+          rawWeight,
+          trendWeight,
+          calories
+        });
+      });
+
+      // 2. Compute Rolling TDEE over a 14-day window
+      let currentTDEE = null;
+      let currentTarget = null;
+
+      if (computedLogs.length >= 2) {
+        // Find 14-day range or max available range
+        const windowSize = Math.min(14, computedLogs.length - 1);
+        const latestIdx = computedLogs.length - 1;
+        const baselineIdx = latestIdx - windowSize;
+
+        const latest = computedLogs[latestIdx];
+        const baseline = computedLogs[baselineIdx];
+
+        // Filter valid calorie entries in window
+        const validCalorieEntries = computedLogs.slice(baselineIdx + 1, latestIdx + 1)
+          .filter(item => item.calories !== null && !isNaN(item.calories));
+
+        if (validCalorieEntries.length > 0) {
+          const avgIntake = validCalorieEntries.reduce((sum, item) => sum + item.calories, 0) / validCalorieEntries.length;
+          
+          // Rate of weight change over window
+          const trendDelta = latest.trendWeight - baseline.trendWeight;
+          const dailyTrendChange = trendDelta / windowSize;
+          
+          // Daily energy surplus/deficit (kcal)
+          const dailyEnergyStorageChange = dailyTrendChange * unitMultiplier;
+
+          // True TDEE = Intake - Daily Stored Energy
+          currentTDEE = Math.round(avgIntake - dailyEnergyStorageChange);
+
+          // Calculate Target based on Goal (% bodyweight change per week)
+          const goalPctPerWeek = parseFloat(appData.settings.goal); // e.g. -0.5%
+          const targetWeeklyWeightChange = (latest.trendWeight * (goalPctPerWeek / 100));
+          const targetDailyEnergyAdjustment = (targetWeeklyWeightChange * unitMultiplier) / 7;
+
+          currentTarget = Math.round(currentTDEE + targetDailyEnergyAdjustment);
+        }
+      }
+
+      return {
+        computedLogs,
+        currentTDEE,
+        currentTarget,
+        latestTrend: computedLogs.length ? computedLogs[computedLogs.length - 1].trendWeight : null
+      };
+    }
+
+    // --- UI RENDER FUNCTIONS ---
+    function render() {
+      const { computedLogs, currentTDEE, currentTarget, latestTrend } = processAlgorithm();
+      const unit = appData.settings.units || 'kg';
+
+      // Render Overview Stats
+      if (currentTDEE) {
+        document.getElementById('dispTDEE').textContent = `${currentTDEE} kcal`;
+      } else {
+        document.getElementById('dispTDEE').textContent = 'Log 2+ days';
+      }
+
+      if (currentTarget) {
+        document.getElementById('dispTarget').textContent = `${currentTarget} kcal`;
+      } else {
+        document.getElementById('dispTarget').textContent = 'Log 2+ days';
+      }
+
+      if (latestTrend) {
+        const latestRaw = computedLogs[computedLogs.length - 1].rawWeight;
+        document.getElementById('dispTrendWeight').textContent = `${latestTrend.toFixed(2)} ${unit}`;
+        document.getElementById('dispRawVsTrend').textContent = `Latest Scale: ${latestRaw.toFixed(1)} ${unit}`;
+      } else {
+        document.getElementById('dispTrendWeight').textContent = '---';
+        document.getElementById('dispRawVsTrend').textContent = 'Raw: ---';
+      }
+
+      // Render History Table
+      const tableBody = document.getElementById('historyTable');
+      tableBody.innerHTML = '';
+      
+      [...computedLogs].reverse().forEach((log, idx) => {
+        const tr = document.createElement('tr');
+        const calText = log.calories ? `${log.calories} kcal` : '<span style="color:var(--text-muted)">Unlogged</span>';
+        
+        tr.innerHTML = `
+          <td>${log.date}</td>
+          <td>${log.rawWeight.toFixed(1)} ${unit}</td>
+          <td style="color: var(--accent); font-weight: bold;">${log.trendWeight.toFixed(2)} ${unit}</td>
+          <td>${calText}</td>
+          <td>${log.calories ? (log.calories - (currentTDEE || log.calories)) + ' kcal' : '---'}</td>
+          <td><button class="delete-btn" onclick="deleteEntry('${log.date}')" title="Delete">🗑️</button></td>
+        `;
+        tableBody.appendChild(tr);
+      });
+
+      // Render Chart
+      renderChart(computedLogs);
+    }
+
+    function renderChart(computedLogs) {
+      const ctx = document.getElementById('weightChart').getContext('2d');
+      const labels = computedLogs.map(l => l.date);
+      const rawData = computedLogs.map(l => l.rawWeight);
+      const trendData = computedLogs.map(l => l.trendWeight);
+
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Raw Scale Weight',
+              data: rawData,
+              borderColor: 'rgba(148, 163, 184, 0.4)',
+              backgroundColor: 'rgba(148, 163, 184, 0.1)',
+              borderWidth: 1.5,
+              pointRadius: 3,
+              tension: 0.1
+            },
+            {
+              label: 'Smoothed Weight Trend (EWMA)',
+              data: trendData,
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.1)',
+              borderWidth: 3,
+              pointRadius: 0,
+              tension: 0.3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#f8fafc' } }
+          },
+          scales: {
+            x: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
+            y: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } }
+          }
+        }
+      });
+    }
+
+    // --- EVENT HANDLERS ---
+    document.getElementById('logForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const date = document.getElementById('entryDate').value;
+      const weight = parseFloat(document.getElementById('entryWeight').value);
+      const caloriesVal = document.getElementById('entryCalories').value;
+      const calories = caloriesVal !== '' ? parseInt(caloriesVal, 10) : null;
+
+      if (!date || isNaN(weight)) return;
+
+      appData.logs[date] = { weight, calories };
+      saveData();
+      render();
+
+      // Reset fields except date
+      document.getElementById('entryWeight').value = '';
+      document.getElementById('entryCalories').value = '';
+    });
+
+    document.getElementById('settingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      appData.settings.units = document.getElementById('settingUnits').value;
+      appData.settings.goal = document.getElementById('settingGoal').value;
+      appData.settings.alpha = parseFloat(document.getElementById('smoothingAlpha').value);
+      
+      updateUnitLabels();
+      saveData();
+      render();
+    });
+
+    function deleteEntry(date) {
+      if (confirm(`Delete log entry for ${date}?`)) {
+        delete appData.logs[date];
+        saveData();
+        render();
+      }
+    }
+
+    function clearAllData() {
+      if (confirm('Are you sure you want to reset all stored logs and settings? This cannot be undone.')) {
+        localStorage.removeItem(STORAGE_KEY);
+        appData = { logs: {}, settings: { units: 'kg', goal: '0.0', alpha: 0.15 } };
+        loadData();
+        render();
+      }
+    }
+
+    // Pre-populate sample data if user opens app empty
+    function seedSampleDataIfEmpty() {
+      if (Object.keys(appData.logs).length === 0) {
+        const today = new Date();
+        const baseWeight = 78.0;
+        const baseCalories = 2400;
+
+        for (let i = 13; i >= 0; i--) {
+          const d = new Date(today);
+          d.setDate(d.getDate() - i);
+          const dateStr = d.toISOString().split('T')[0];
+          
+          // Simulate slight random daily scale fluctuation
+          const noise = (Math.sin(i) * 0.4) + ((Math.random() - 0.5) * 0.3);
+          const weight = parseFloat((baseWeight - (13 - i) * 0.08 + noise).toFixed(1));
+          const calories = Math.round(baseCalories + ((Math.random() - 0.5) * 200));
+
+          appData.logs[dateStr] = { weight, calories };
+        }
+        saveData();
+      }
+    }
+
+    // Initialize
+    loadData();
+    seedSampleDataIfEmpty();
+    render();
+  </script>
+</body>
+</html>
